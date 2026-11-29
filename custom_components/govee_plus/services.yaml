@@ -1,0 +1,163 @@
+set_segment_color:
+  target:
+    entity:
+      integration: govee_plus
+      domain: light
+  fields:
+    segments:
+      required: false
+      default: all
+      example: "0-4,7"
+      selector:
+        text:
+    rgb_color:
+      required: false
+      example: [255, 0, 0]
+      selector:
+        color_rgb:
+    brightness:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+
+set_segment_colors:
+  target:
+    entity:
+      integration: govee_plus
+      domain: light
+  fields:
+    colors:
+      required: true
+      example: '[[255,0,0],[0,255,0],[0,0,255]]'
+      selector:
+        object:
+    mode:
+      required: false
+      default: stretch
+      selector:
+        select:
+          translation_key: segment_mode
+          options:
+            - stretch
+            - repeat
+            - gradient
+            - exact
+
+play_effect:
+  target:
+    entity:
+      integration: govee_plus
+      domain: light
+  fields:
+    name:
+      required: false
+      example: "Tramonto"
+      selector:
+        text:
+    effect:
+      required: false
+      example: '{"type": "rainbow", "duration": 8}'
+      selector:
+        object:
+
+stop_effect:
+  target:
+    entity:
+      integration: govee_plus
+      domain: light
+
+save_segments_as_effect:
+  target:
+    entity:
+      integration: govee_plus
+      domain: light
+  fields:
+    name:
+      required: true
+      example: "Il mio effetto"
+      selector:
+        text:
+
+save_effect:
+  fields:
+    name:
+      required: true
+      example: "Tramonto"
+      selector:
+        text:
+    type:
+      required: true
+      default: gradient
+      selector:
+        select:
+          translation_key: effect_type
+          options:
+            - static
+            - gradient
+            - gradient_flow
+            - rainbow
+            - chase
+            - breathe
+            - twinkle
+            - frames
+    colors:
+      required: false
+      example: '[[255,60,0],[255,0,120],[80,0,255]]'
+      selector:
+        object:
+    segments:
+      required: false
+      selector:
+        object:
+    frames:
+      required: false
+      example: '[{"colors": [[255,0,0]], "hold": 0.5}, {"colors": [[0,0,255]], "hold": 0.5}]'
+      selector:
+        object:
+    duration:
+      required: false
+      default: 5
+      selector:
+        number:
+          min: 0.5
+          max: 600
+          step: 0.5
+          unit_of_measurement: s
+    interval:
+      required: false
+      default: 0.3
+      selector:
+        number:
+          min: 0.05
+          max: 60
+          step: 0.05
+          unit_of_measurement: s
+    brightness:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+    fill:
+      required: false
+      default: stretch
+      selector:
+        select:
+          options:
+            - stretch
+            - repeat
+
+delete_effect:
+  fields:
+    name:
+      required: true
+      selector:
+        text:
+
+list_effects:
+
+refresh_scenes:

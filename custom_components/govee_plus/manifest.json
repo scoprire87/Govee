@@ -1,0 +1,13 @@
+{
+  "domain": "govee_plus",
+  "name": "Govee Plus",
+  "codeowners": ["@scoprire87"],
+  "config_flow": true,
+  "after_dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/scoprire87/Govee",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/scoprire87/Govee/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

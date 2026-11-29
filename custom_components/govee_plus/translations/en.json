@@ -1,0 +1,213 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Govee Plus",
+        "description": "Enter your Govee API key (Govee Home app → Profile → Settings → Apply for API Key).",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Update API key",
+        "description": "The Govee API key is no longer valid.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid API key",
+      "cannot_connect": "Cannot reach the Govee cloud"
+    },
+    "abort": {
+      "already_configured": "This API key is already configured",
+      "reauth_successful": "API key updated"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Govee Plus options",
+        "data": {
+          "poll_interval": "State polling interval",
+          "lan_enabled": "Use the LAN API (faster, smooth animations)",
+          "segment_protocol": "LAN segment packet format",
+          "cloud_effect_interval": "Minimum frame interval for animations over the cloud"
+        },
+        "data_description": {
+          "poll_interval": "The Govee cloud allows 10000 requests per day for the whole account.",
+          "lan_enabled": "Enable 'LAN Control' for each device in the Govee Home app first.",
+          "segment_protocol": "Change it only if segment colors do not work over LAN."
+        }
+      },
+      "lan": {
+        "title": "LAN IP addresses",
+        "description": "IP address of each light (leave empty to use the cloud). Give them a fixed IP in your router."
+      }
+    },
+    "error": {
+      "invalid_ip": "Invalid IP address"
+    }
+  },
+  "selector": {
+    "segment_protocol": {
+      "options": {
+        "33_05_15": "33 05 15 (most RGBIC strips)",
+        "33_05_0b": "33 05 0B (older models)"
+      }
+    },
+    "segment_mode": {
+      "options": {
+        "stretch": "Stretch over all segments",
+        "repeat": "Repeat the pattern",
+        "gradient": "Gradient",
+        "exact": "One color per segment"
+      }
+    },
+    "effect_type": {
+      "options": {
+        "static": "Static",
+        "gradient": "Gradient",
+        "gradient_flow": "Flowing gradient",
+        "rainbow": "Rainbow",
+        "chase": "Chase",
+        "breathe": "Breathe",
+        "twinkle": "Twinkle",
+        "frames": "Frames (step by step)"
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "segment": {
+        "name": "Segment {index}"
+      }
+    }
+  },
+  "services": {
+    "set_segment_color": {
+      "name": "Set segment color",
+      "description": "Color and/or dim some segments of a Govee light.",
+      "fields": {
+        "segments": {
+          "name": "Segments",
+          "description": "'all', or indexes starting from 0, e.g. '0-4,7'."
+        },
+        "rgb_color": {
+          "name": "Color",
+          "description": "RGB color."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Brightness of the segments (0-100)."
+        }
+      }
+    },
+    "set_segment_colors": {
+      "name": "Set all segment colors",
+      "description": "Paint the whole strip from a list of colors.",
+      "fields": {
+        "colors": {
+          "name": "Colors",
+          "description": "List of RGB colors or hex strings; null leaves a segment unchanged."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "How colors are mapped to segments."
+        }
+      }
+    },
+    "play_effect": {
+      "name": "Play effect",
+      "description": "Play a custom effect, an app scene or an inline effect definition.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of a saved effect or scene."
+        },
+        "effect": {
+          "name": "Inline effect",
+          "description": "Effect definition (same fields as save_effect)."
+        }
+      }
+    },
+    "stop_effect": {
+      "name": "Stop effect",
+      "description": "Stop a running custom animation.",
+      "fields": {}
+    },
+    "save_segments_as_effect": {
+      "name": "Save segments as effect",
+      "description": "Save the current segment colors as a static custom effect.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of the new effect."
+        }
+      }
+    },
+    "save_effect": {
+      "name": "Create / update effect",
+      "description": "Create or replace a custom effect, available on every Govee Plus light.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Effect name."
+        },
+        "type": {
+          "name": "Type",
+          "description": "Kind of effect."
+        },
+        "colors": {
+          "name": "Colors",
+          "description": "List of RGB colors."
+        },
+        "segments": {
+          "name": "Segment colors",
+          "description": "Static only: one color per segment."
+        },
+        "frames": {
+          "name": "Frames",
+          "description": "Frames type: list of {colors, hold}."
+        },
+        "duration": {
+          "name": "Cycle duration",
+          "description": "Seconds for one full cycle."
+        },
+        "interval": {
+          "name": "Frame interval",
+          "description": "Seconds between updates."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Brightness set when the effect starts."
+        },
+        "fill": {
+          "name": "Fill",
+          "description": "stretch or repeat the colors over the segments."
+        }
+      }
+    },
+    "delete_effect": {
+      "name": "Delete effect",
+      "description": "Delete a custom effect.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Effect name."
+        }
+      }
+    },
+    "list_effects": {
+      "name": "List effects",
+      "description": "Return all custom effects.",
+      "fields": {}
+    },
+    "refresh_scenes": {
+      "name": "Refresh scenes",
+      "description": "Reload app scenes, DIY scenes and snapshots from the Govee cloud.",
+      "fields": {}
+    }
+  }
+}

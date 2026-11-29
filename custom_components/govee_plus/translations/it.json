@@ -1,0 +1,213 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Govee Plus",
+        "description": "Inserisci la API key Govee (app Govee Home → Profilo → Impostazioni → Richiedi API Key).",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Aggiorna la API key",
+        "description": "La API key Govee non è più valida.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "API key non valida",
+      "cannot_connect": "Impossibile contattare il cloud Govee"
+    },
+    "abort": {
+      "already_configured": "Questa API key è già configurata",
+      "reauth_successful": "API key aggiornata"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni Govee Plus",
+        "data": {
+          "poll_interval": "Intervallo di aggiornamento stato",
+          "lan_enabled": "Usa l'API LAN (più veloce, animazioni fluide)",
+          "segment_protocol": "Formato pacchetti segmenti via LAN",
+          "cloud_effect_interval": "Intervallo minimo tra i fotogrammi delle animazioni via cloud"
+        },
+        "data_description": {
+          "poll_interval": "Il cloud Govee consente 10000 richieste al giorno per account.",
+          "lan_enabled": "Attiva prima 'Controllo LAN' per ogni dispositivo nell'app Govee Home.",
+          "segment_protocol": "Cambialo solo se i colori dei segmenti non funzionano via LAN."
+        }
+      },
+      "lan": {
+        "title": "Indirizzi IP LAN",
+        "description": "Indirizzo IP di ogni luce (vuoto = usa il cloud). Assegna un IP fisso dal router."
+      }
+    },
+    "error": {
+      "invalid_ip": "Indirizzo IP non valido"
+    }
+  },
+  "selector": {
+    "segment_protocol": {
+      "options": {
+        "33_05_15": "33 05 15 (la maggior parte delle strisce RGBIC)",
+        "33_05_0b": "33 05 0B (modelli più vecchi)"
+      }
+    },
+    "segment_mode": {
+      "options": {
+        "stretch": "Distribuisci su tutti i segmenti",
+        "repeat": "Ripeti la sequenza",
+        "gradient": "Sfumatura",
+        "exact": "Un colore per segmento"
+      }
+    },
+    "effect_type": {
+      "options": {
+        "static": "Statico",
+        "gradient": "Sfumatura",
+        "gradient_flow": "Sfumatura in movimento",
+        "rainbow": "Arcobaleno",
+        "chase": "Inseguimento",
+        "breathe": "Respiro",
+        "twinkle": "Scintillio",
+        "frames": "Fotogrammi (passo-passo)"
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "segment": {
+        "name": "Segmento {index}"
+      }
+    }
+  },
+  "services": {
+    "set_segment_color": {
+      "name": "Imposta colore segmenti",
+      "description": "Colora e/o regola la luminosità di alcuni segmenti di una luce Govee.",
+      "fields": {
+        "segments": {
+          "name": "Segmenti",
+          "description": "'all' oppure indici a partire da 0, es. '0-4,7'."
+        },
+        "rgb_color": {
+          "name": "Colore",
+          "description": "Colore RGB."
+        },
+        "brightness": {
+          "name": "Luminosità",
+          "description": "Luminosità dei segmenti (0-100)."
+        }
+      }
+    },
+    "set_segment_colors": {
+      "name": "Imposta i colori di tutti i segmenti",
+      "description": "Colora tutta la striscia a partire da una lista di colori.",
+      "fields": {
+        "colors": {
+          "name": "Colori",
+          "description": "Lista di colori RGB o esadecimali; null lascia invariato un segmento."
+        },
+        "mode": {
+          "name": "Modalità",
+          "description": "Come i colori vengono distribuiti sui segmenti."
+        }
+      }
+    },
+    "play_effect": {
+      "name": "Avvia effetto",
+      "description": "Avvia un effetto personalizzato, una scena dell'app o un effetto definito al volo.",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Nome di un effetto salvato o di una scena."
+        },
+        "effect": {
+          "name": "Effetto al volo",
+          "description": "Definizione dell'effetto (stessi campi di save_effect)."
+        }
+      }
+    },
+    "stop_effect": {
+      "name": "Ferma effetto",
+      "description": "Ferma un'animazione personalizzata in corso.",
+      "fields": {}
+    },
+    "save_segments_as_effect": {
+      "name": "Salva segmenti come effetto",
+      "description": "Salva i colori attuali dei segmenti come effetto statico personalizzato.",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Nome del nuovo effetto."
+        }
+      }
+    },
+    "save_effect": {
+      "name": "Crea / modifica effetto",
+      "description": "Crea o sostituisce un effetto personalizzato, disponibile su tutte le luci Govee Plus.",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Nome dell'effetto."
+        },
+        "type": {
+          "name": "Tipo",
+          "description": "Tipo di effetto."
+        },
+        "colors": {
+          "name": "Colori",
+          "description": "Lista di colori RGB."
+        },
+        "segments": {
+          "name": "Colori segmenti",
+          "description": "Solo statico: un colore per segmento."
+        },
+        "frames": {
+          "name": "Fotogrammi",
+          "description": "Tipo fotogrammi: lista di {colors, hold}."
+        },
+        "duration": {
+          "name": "Durata ciclo",
+          "description": "Secondi per un ciclo completo."
+        },
+        "interval": {
+          "name": "Intervallo fotogrammi",
+          "description": "Secondi tra un aggiornamento e l'altro."
+        },
+        "brightness": {
+          "name": "Luminosità",
+          "description": "Luminosità impostata all'avvio dell'effetto."
+        },
+        "fill": {
+          "name": "Riempimento",
+          "description": "Distribuisci (stretch) o ripeti (repeat) i colori sui segmenti."
+        }
+      }
+    },
+    "delete_effect": {
+      "name": "Elimina effetto",
+      "description": "Elimina un effetto personalizzato.",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Nome dell'effetto."
+        }
+      }
+    },
+    "list_effects": {
+      "name": "Elenca effetti",
+      "description": "Restituisce tutti gli effetti personalizzati.",
+      "fields": {}
+    },
+    "refresh_scenes": {
+      "name": "Aggiorna scene",
+      "description": "Ricarica scene dell'app, scene DIY e snapshot dal cloud Govee.",
+      "fields": {}
+    }
+  }
+}

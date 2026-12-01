@@ -28,6 +28,7 @@ from .const import (
     SERVICE_LIST_EFFECTS,
     SERVICE_REFRESH_SCENES,
     SERVICE_SAVE_EFFECT,
+    VERSION,
 )
 from .coordinator import GoveePlusConfigEntry, GoveePlusCoordinator
 from .effect_store import EffectStore
@@ -35,7 +36,7 @@ from .effects import EFFECT_TYPES, EffectError
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.LIGHT]
+PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.NUMBER]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -132,7 +133,8 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(FRONTEND_URL, str(path), False)]
         )
-        add_extra_js_url(hass, FRONTEND_URL)
+        # version in the URL so that browsers load the new card after updates
+        add_extra_js_url(hass, f"{FRONTEND_URL}?v={VERSION}")
     except Exception:  # noqa: BLE001 - the card is optional
         _LOGGER.warning("Could not register the Govee Plus Lovelace card", exc_info=True)
 

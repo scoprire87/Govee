@@ -31,19 +31,18 @@
         "title": "Govee Plus options",
         "data": {
           "poll_interval": "State polling interval",
-          "lan_enabled": "Use the LAN API (faster, smooth animations)",
-          "segment_protocol": "LAN segment packet format",
-          "cloud_effect_interval": "Minimum frame interval for animations over the cloud"
+          "lan_enabled": "Use the LAN API (recommended)",
+          "segment_protocol": "LAN segment packet format"
         },
         "data_description": {
           "poll_interval": "The Govee cloud allows 10000 requests per day for the whole account.",
-          "lan_enabled": "Enable 'LAN Control' for each device in the Govee Home app first.",
+          "lan_enabled": "Colors, segments and custom effects go over the local network: instant and without cloud limits. The IP is taken automatically from the 'Govee lights local' integration; enable 'LAN Control' in the Govee Home app.",
           "segment_protocol": "Change it only if segment colors do not work over LAN."
         }
       },
       "lan": {
         "title": "LAN IP addresses",
-        "description": "IP address of each light (leave empty to use the cloud). Give them a fixed IP in your router."
+        "description": "Leave a field empty to use the IP found automatically ({auto}). Fill it only to force a different IP."
       }
     },
     "error": {
@@ -82,6 +81,11 @@
     "light": {
       "segment": {
         "name": "Segment {index}"
+      }
+    },
+    "number": {
+      "music_sensitivity": {
+        "name": "Music sensitivity"
       }
     }
   },
@@ -208,6 +212,36 @@
       "name": "Refresh scenes",
       "description": "Reload app scenes, DIY scenes and snapshots from the Govee cloud.",
       "fields": {}
+    },
+    "set_music_mode": {
+      "name": "Set music mode",
+      "description": "Make the light react to sound with the device microphone.",
+      "fields": {
+        "mode": {
+          "name": "Mode",
+          "description": "Music mode name, e.g. Energic, Rhythm, Spectrum, Rolling (see the 'music_modes' attribute)."
+        },
+        "sensitivity": {
+          "name": "Sensitivity",
+          "description": "Microphone sensitivity (0-100)."
+        },
+        "auto_color": {
+          "name": "Automatic colors",
+          "description": "Let the light choose the colors."
+        },
+        "rgb_color": {
+          "name": "Color",
+          "description": "Fixed color when automatic colors are off."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "rate_limited": {
+      "message": "{name}: the Govee cloud is refusing requests (rate limit). Retry in {seconds} s. Use LAN control to avoid this."
+    },
+    "lan_required": {
+      "message": "{name}: animated effects need LAN control. Enable 'LAN Control' in the Govee Home app and the LAN option of Govee Plus."
     }
   }
 }

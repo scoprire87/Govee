@@ -16,8 +16,11 @@ CONF_CLOUD_EFFECT_INTERVAL = "cloud_effect_interval"
 
 DEFAULT_POLL_INTERVAL = 60  # seconds
 MIN_POLL_INTERVAL = 15
-DEFAULT_CLOUD_EFFECT_INTERVAL = 4.0  # seconds between frames over the cloud
+DEFAULT_CLOUD_EFFECT_INTERVAL = 4.0  # kept for old options, no longer used
 MIN_CLOUD_EFFECT_INTERVAL = 2.0
+# The cloud refuses bursts (HTTP 429): paint at most this many distinct colors
+MAX_CLOUD_SEGMENT_GROUPS = 5
+DEFAULT_RATE_LIMIT_BACKOFF = 60  # seconds, when Govee gives no Retry-After
 MIN_LAN_EFFECT_INTERVAL = 0.1
 
 SEGMENT_PROTOCOL_15 = "33_05_15"  # most recent RGBIC strips (H61xx, H70xx ...)
@@ -33,6 +36,7 @@ CAP_COLOR = "devices.capabilities.color_setting"
 CAP_SEGMENT = "devices.capabilities.segment_color_setting"
 CAP_DYNAMIC_SCENE = "devices.capabilities.dynamic_scene"
 CAP_ONLINE = "devices.capabilities.online"
+CAP_MUSIC = "devices.capabilities.music_setting"
 
 INST_POWER = "powerSwitch"
 INST_BRIGHTNESS = "brightness"
@@ -44,11 +48,8 @@ INST_LIGHT_SCENE = "lightScene"
 INST_DIY_SCENE = "diyScene"
 INST_SNAPSHOT = "snapshot"
 INST_ONLINE = "online"
+INST_MUSIC = "musicMode"
 
-# Effect list prefixes, so that the source of every effect is clear in the UI
-PREFIX_DIY = "DIY: "
-PREFIX_SNAPSHOT = "Snapshot: "
-PREFIX_CUSTOM = "★ "
 
 STORAGE_KEY = f"{DOMAIN}.effects"
 STORAGE_VERSION = 1
@@ -67,3 +68,8 @@ SERVICE_SAVE_EFFECT = "save_effect"
 SERVICE_DELETE_EFFECT = "delete_effect"
 SERVICE_LIST_EFFECTS = "list_effects"
 SERVICE_REFRESH_SCENES = "refresh_scenes"
+SERVICE_SET_MUSIC_MODE = "set_music_mode"
+
+DEFAULT_MUSIC_SENSITIVITY = 80
+
+VERSION = "1.1.0"

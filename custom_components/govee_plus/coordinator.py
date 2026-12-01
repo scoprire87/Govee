@@ -10,30 +10,35 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import GoveeApiError, GoveeAuthError, GoveeCloudApi, GoveeRateLimitError
 from .const import (
-    CONF_CLOUD_EFFECT_INTERVAL,
     CONF_LAN_ENABLED,
     CONF_LAN_IPS,
     CONF_POLL_INTERVAL,
     CONF_SEGMENT_PROTOCOL,
-    DEFAULT_CLOUD_EFFECT_INTERVAL,
+    DEFAULT_MUSIC_SENSITIVITY,
     DEFAULT_POLL_INTERVAL,
     DOMAIN,
     INST_BRIGHTNESS,
     INST_COLOR_RGB,
     INST_COLOR_TEMP,
+    INST_LIGHT_SCENE,
+    INST_MUSIC,
     INST_POWER,
     INST_SEGMENT_BRIGHTNESS,
     INST_SEGMENT_RGB,
-    MIN_CLOUD_EFFECT_INTERVAL,
+    MAX_CLOUD_SEGMENT_GROUPS,
     MIN_LAN_EFFECT_INTERVAL,
     SEGMENT_PROTOCOL_15,
 )
-from .effects import diff_colors, group_by_color, is_animated, render
+from .effects import diff_colors, group_by_color, is_animated, reduce_groups, render
 from .lan import (
     GoveeLanClient,
     build_segment_brightness_packet,
@@ -42,6 +47,8 @@ from .lan import (
 from .models import RGB, GoveeDevice, SceneOption, rgb_to_int
 
 _LOGGER = logging.getLogger(__name__)
+
+LOCAL_DOMAIN = "govee_light_local"
 
 type GoveePlusConfigEntry = ConfigEntry[GoveePlusCoordinator]
 
@@ -71,6 +78,8 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
         self.scenes: dict[str, list[SceneOption]] = {}
         self.active_effect: dict[str, str | None] = {}
         self._effect_tasks: dict[str, asyncio.Task] = {}
+        self.music_sensitivity: dict[str, int] = {}
+        self._scene_retries = 0
 
     # ---- options ------------------------------------------------------------
 
@@ -79,26 +88,44 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
         return dict(self.config_entry.options)
 
     def lan_ip(self, dev: GoveeDevice) -> str | None:
-        """LAN IP configured for a device (None if LAN is off/unknown)."""
-        if not self._options.get(CONF_LAN_ENABLED, False):
+        """LAN IP of a device: manual option first, then govee_light_local."""
+        if not self._options.get(CONF_LAN_ENABLED, True):
             return None
         ip = (self._options.get(CONF_LAN_IPS) or {}).get(dev.device_id)
-        return ip.strip() if isinstance(ip, str) and ip.strip() else None
+        if isinstance(ip, str) and ip.strip():
+            return ip.strip()
+        return self._local_integration_ip(dev)
+
+    def lan_source(self, dev: GoveeDevice) -> str | None:
+        """Where the LAN IP comes from: manual / govee_light_local / None."""
+        if not self._options.get(CONF_LAN_ENABLED, True):
+            return None
+        if (self._options.get(CONF_LAN_IPS) or {}).get(dev.device_id):
+            return "manual"
+        return "govee_light_local" if self._local_integration_ip(dev) else None
+
+    def _local_integration_ip(self, dev: GoveeDevice) -> str | None:
+        """Reuse the IP found by the core 'Govee lights local' integration."""
+        same_sku: list[str] = []
+        for entry in self.hass.config_entries.async_entries(LOCAL_DOMAIN):
+            coordinator = getattr(entry, "runtime_data", None)
+            for local in getattr(coordinator, "devices", None) or []:
+                ip = getattr(local, "ip", None)
+                if not ip:
+                    continue
+                fingerprint = str(getattr(local, "fingerprint", "") or "")
+                if fingerprint.upper() == dev.device_id.upper():
+                    return str(ip)
+                if str(getattr(local, "sku", "")).upper() == dev.sku.upper():
+                    same_sku.append(str(ip))
+        cloud_same_sku = [d for d in self.devices.values() if d.sku == dev.sku]
+        if len(same_sku) == 1 and len(cloud_same_sku) == 1:
+            return same_sku[0]
+        return None
 
     @property
     def segment_protocol(self) -> str:
         return self._options.get(CONF_SEGMENT_PROTOCOL, SEGMENT_PROTOCOL_15)
-
-    @property
-    def cloud_effect_interval(self) -> float:
-        return max(
-            MIN_CLOUD_EFFECT_INTERVAL,
-            float(
-                self._options.get(
-                    CONF_CLOUD_EFFECT_INTERVAL, DEFAULT_CLOUD_EFFECT_INTERVAL
-                )
-            ),
-        )
 
     # ---- setup / polling ----------------------------------------------------
 
@@ -108,6 +135,8 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
             devices = await self.api.get_devices()
         except GoveeAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
+        except GoveeApiError as err:
+            raise ConfigEntryNotReady(str(err)) from err
         self.devices = {d.device_id: d for d in devices if d.is_light}
         _LOGGER.debug("Govee lights: %s", [d.name for d in self.devices.values()])
         for dev in self.devices.values():
@@ -118,12 +147,13 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
         scenes: list[SceneOption] = []
         try:
             scenes.extend(await self.api.get_scenes(dev))
+            scenes.extend(await self.api.get_diy_scenes(dev))
         except GoveeAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
-        except GoveeApiError as err:
-            _LOGGER.debug("No app scenes for %s: %s", dev.name, err)
-        try:
-            scenes.extend(await self.api.get_diy_scenes(dev))
+        except GoveeRateLimitError:
+            # keep what we had; the coordinator retries later
+            self.scenes.setdefault(dev.device_id, list(dev.static_scenes()))
+            return
         except GoveeApiError as err:
             _LOGGER.debug("No DIY scenes for %s: %s", dev.name, err)
         known = {(s.instance, s.name) for s in scenes}
@@ -134,6 +164,9 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
 
     async def _async_update_data(self) -> dict[str, GoveeDevice]:
         errors = 0
+        if self.api.rate_limited_for > 0:
+            # Keep the last known state instead of marking everything unavailable
+            return self.devices
         for dev in self.devices.values():
             if dev.device_id in self._effect_tasks:
                 continue  # don't fight a running animation with stale cloud state
@@ -141,13 +174,21 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
                 dev.apply_state(await self.api.get_state(dev))
             except GoveeAuthError as err:
                 raise ConfigEntryAuthFailed(str(err)) from err
-            except GoveeRateLimitError as err:
-                raise UpdateFailed(str(err)) from err
+            except GoveeRateLimitError:
+                return self.devices
             except GoveeApiError as err:
                 errors += 1
                 _LOGGER.debug("State update failed for %s: %s", dev.name, err)
         if self.devices and errors == len(self.devices):
             raise UpdateFailed("Unable to reach the Govee cloud")
+        # Scenes missing because the cloud was busy at startup: retry later
+        for dev in self.devices.values():
+            has_app_scenes = any(
+                s.instance == INST_LIGHT_SCENE for s in self.scenes.get(dev.device_id, [])
+            )
+            if not has_app_scenes and self._scene_retries < 5:
+                self._scene_retries += 1
+                await self.async_refresh_scenes(dev)
         return self.devices
 
     # ---- low level commands -------------------------------------------------
@@ -155,6 +196,15 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
     async def _cloud(self, dev: GoveeDevice, instance: str, value: Any) -> None:
         try:
             await self.api.control(dev, instance, value)
+        except GoveeRateLimitError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="rate_limited",
+                translation_placeholders={
+                    "name": dev.name,
+                    "seconds": str(err.retry_after),
+                },
+            ) from err
         except GoveeApiError as err:
             raise HomeAssistantError(f"{dev.name}: {err}") from err
 
@@ -217,10 +267,14 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
                 await self.async_set_rgb(dev, first)
             return
         colors = list(colors[:n])
+        ip = self.lan_ip(dev)
+        if ip is None:
+            # One cloud request per distinct color: keep it under the rate limit
+            colors = reduce_groups(colors, MAX_CLOUD_SEGMENT_GROUPS)
         groups = group_by_color(colors)
         if not groups:
             return
-        if ip := self.lan_ip(dev):
+        if ip:
             packets = [
                 build_segment_color_packet(rgb, segs, self.segment_protocol)
                 for rgb, segs in groups.items()
@@ -269,6 +323,35 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
                 state[idx] = int(brightness)
         self.async_update_listeners()
 
+    # ---- music mode ---------------------------------------------------------
+
+    async def async_set_music(
+        self,
+        dev: GoveeDevice,
+        mode: int,
+        *,
+        sensitivity: int | None = None,
+        auto_color: bool = True,
+        rgb: RGB | None = None,
+    ) -> None:
+        """Start a music mode (uses the microphone of the device)."""
+        await self.async_stop_effect(dev, notify=False)
+        low, high = dev.music_sensitivity_range
+        if sensitivity is None:
+            sensitivity = self.music_sensitivity.get(
+                dev.device_id, DEFAULT_MUSIC_SENSITIVITY
+            )
+        value: dict[str, Any] = {
+            "musicMode": mode,
+            "sensitivity": max(low, min(high, int(sensitivity))),
+        }
+        if dev.music_has_auto_color:
+            value["autoColor"] = 1 if auto_color or rgb is None else 0
+        if rgb is not None and dev.music_has_rgb:
+            value["rgb"] = rgb_to_int(rgb)
+        await self._cloud(dev, INST_MUSIC, value)
+        dev.state.is_on = True
+
     # ---- custom effects -----------------------------------------------------
 
     async def async_play_effect(
@@ -276,6 +359,12 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
     ) -> None:
         """Start a custom effect (static effects are applied once)."""
         await self.async_stop_effect(dev, notify=False)
+        if is_animated(effect) and self.lan_ip(dev) is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="lan_required",
+                translation_placeholders={"name": dev.name},
+            )
         if dev.state.is_on is not True:
             await self.async_turn(dev, True)
         if effect.get("brightness"):
@@ -287,31 +376,20 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
             await self.async_set_segments(dev, render(effect, n, 0.0))
             return
 
-        lan = self.lan_ip(dev) is not None
-        if not lan:
-            _LOGGER.warning(
-                "Animated effect '%s' on %s runs over the Govee cloud: it is slow and "
-                "consumes API quota (10000 requests/day). Configure the LAN IP in the "
-                "integration options for smooth animations",
-                display_name,
-                dev.name,
-            )
         task = self.config_entry.async_create_background_task(
             self.hass,
-            self._async_run_animation(dev, effect, lan),
+            self._async_run_animation(dev, effect),
             f"{DOMAIN}_effect_{dev.device_id}",
         )
         self._effect_tasks[dev.device_id] = task
         self.async_update_listeners()
 
     async def _async_run_animation(
-        self, dev: GoveeDevice, effect: dict[str, Any], lan: bool
+        self, dev: GoveeDevice, effect: dict[str, Any]
     ) -> None:
+        """Animation loop, LAN only (the cloud cannot keep up)."""
         n = dev.segment_count or 1
-        interval = float(effect.get("interval", 0.3))
-        interval = max(
-            interval, MIN_LAN_EFFECT_INTERVAL if lan else self.cloud_effect_interval
-        )
+        interval = max(float(effect.get("interval", 0.3)), MIN_LAN_EFFECT_INTERVAL)
         start = time.monotonic()
         previous: list[RGB | None] | None = None
         last_full = start
@@ -320,7 +398,7 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
                 frame_start = time.monotonic()
                 colors = render(effect, n, frame_start - start)
                 # Over LAN resend everything every 5 s (UDP may drop packets)
-                full = lan and frame_start - last_full >= 5
+                full = frame_start - last_full >= 5
                 if full:
                     last_full = frame_start
                 changed = colors if full else diff_colors(previous, colors)
@@ -329,10 +407,7 @@ class GoveePlusCoordinator(DataUpdateCoordinator[dict[str, GoveeDevice]]):
                         await self.async_set_segments(dev, changed, notify=False)
                     elif changed and changed[0] is not None:
                         await self.async_set_rgb(dev, changed[0])
-                except HomeAssistantError as err:
-                    if isinstance(err.__cause__, GoveeRateLimitError):
-                        _LOGGER.error("Stopping effect on %s: %s", dev.name, err)
-                        return
+                except (HomeAssistantError, OSError) as err:
                     _LOGGER.debug("Effect frame failed on %s: %s", dev.name, err)
                 previous = colors
                 elapsed = time.monotonic() - frame_start

@@ -256,3 +256,27 @@ EFFECT_KEYS = {
 def effect_payload(data: dict[str, Any]) -> dict[str, Any]:
     """Keep only the keys that belong to an effect definition."""
     return {k: v for k, v in data.items() if k in EFFECT_KEYS}
+
+
+def reduce_groups(colors: list[RGB | None], max_groups: int) -> list[RGB | None]:
+    """Limit the number of distinct colors (one cloud request per color).
+
+    Segments are split in ``max_groups`` contiguous blocks and every block
+    takes the color found in its middle: a 30-step gradient becomes a
+    5-step gradient that the cloud accepts without hitting the rate limit.
+    """
+    if len(group_by_color(colors)) <= max_groups:
+        return list(colors)
+    n = len(colors)
+    out: list[RGB | None] = list(colors)
+    for block in range(max_groups):
+        start = block * n // max_groups
+        end = (block + 1) * n // max_groups
+        present = [colors[i] for i in range(start, end) if colors[i] is not None]
+        if not present:
+            continue
+        color = present[len(present) // 2]
+        for i in range(start, end):
+            if colors[i] is not None:
+                out[i] = color
+    return out

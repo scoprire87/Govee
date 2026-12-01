@@ -31,15 +31,12 @@ from homeassistant.helpers.selector import (
 from .api import GoveeApiError, GoveeAuthError, GoveeCloudApi
 from .const import (
     CONF_API_KEY,
-    CONF_CLOUD_EFFECT_INTERVAL,
     CONF_LAN_ENABLED,
     CONF_LAN_IPS,
     CONF_POLL_INTERVAL,
     CONF_SEGMENT_PROTOCOL,
-    DEFAULT_CLOUD_EFFECT_INTERVAL,
     DEFAULT_POLL_INTERVAL,
     DOMAIN,
-    MIN_CLOUD_EFFECT_INTERVAL,
     MIN_POLL_INTERVAL,
     NAME,
     SEGMENT_PROTOCOL_15,
@@ -148,7 +145,7 @@ class GoveePlusOptionsFlow(OptionsFlow):
                     )
                 ),
                 vol.Required(
-                    CONF_LAN_ENABLED, default=current.get(CONF_LAN_ENABLED, False)
+                    CONF_LAN_ENABLED, default=current.get(CONF_LAN_ENABLED, True)
                 ): bool,
                 vol.Required(
                     CONF_SEGMENT_PROTOCOL,
@@ -157,20 +154,6 @@ class GoveePlusOptionsFlow(OptionsFlow):
                     SelectSelectorConfig(
                         options=SEGMENT_PROTOCOLS,
                         translation_key=CONF_SEGMENT_PROTOCOL,
-                    )
-                ),
-                vol.Required(
-                    CONF_CLOUD_EFFECT_INTERVAL,
-                    default=current.get(
-                        CONF_CLOUD_EFFECT_INTERVAL, DEFAULT_CLOUD_EFFECT_INTERVAL
-                    ),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_CLOUD_EFFECT_INTERVAL,
-                        max=60,
-                        step=0.5,
-                        unit_of_measurement="s",
-                        mode=NumberSelectorMode.BOX,
                     )
                 ),
             }
@@ -203,6 +186,7 @@ class GoveePlusOptionsFlow(OptionsFlow):
                 return self.async_create_entry(data=self._options)
 
         fields: dict[Any, Any] = {}
+        auto: list[str] = []
         for label, device_id in labels.items():
             fields[
                 vol.Optional(
@@ -210,6 +194,12 @@ class GoveePlusOptionsFlow(OptionsFlow):
                     description={"suggested_value": current_ips.get(device_id, "")},
                 )
             ] = str
+            dev = coordinator.devices[device_id]
+            if ip := coordinator._local_integration_ip(dev):  # noqa: SLF001
+                auto.append(f"{dev.name}: {ip}")
         return self.async_show_form(
-            step_id="lan", data_schema=vol.Schema(fields), errors=errors
+            step_id="lan",
+            data_schema=vol.Schema(fields),
+            errors=errors,
+            description_placeholders={"auto": ", ".join(auto) or "-"},
         )

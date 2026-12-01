@@ -193,3 +193,7 @@ Gli effetti personalizzati sono salvati in `/config/.storage/govee_plus.effects`
 pip install pytest pytest-homeassistant-custom-component
 pytest
 ```
+
+## Licenza
+
+Rilasciata con licenza [MIT](LICENSE).

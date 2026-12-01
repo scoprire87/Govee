@@ -30,15 +30,23 @@ from .const import (
     INST_COLOR_TEMP,
     INST_DIY_SCENE,
     INST_SNAPSHOT,
-    PREFIX_CUSTOM,
-    PREFIX_DIY,
-    PREFIX_SNAPSHOT,
     SERVICE_PLAY_EFFECT,
     SERVICE_SAVE_SEGMENTS_AS_EFFECT,
     SERVICE_SET_SEGMENT_COLOR,
+    SERVICE_SET_MUSIC_MODE,
     SERVICE_SET_SEGMENT_COLORS,
     SERVICE_STOP_EFFECT,
     SIGNAL_EFFECTS_UPDATED,
+)
+from .categories import (
+    CAT_CUSTOM,
+    CAT_DIY,
+    CAT_MUSIC,
+    CAT_SNAPSHOT,
+    category_sort_key,
+    effect_label,
+    scene_category,
+    split_label,
 )
 from .coordinator import GoveePlusConfigEntry, GoveePlusCoordinator
 from .effects import (
@@ -115,6 +123,16 @@ async def async_setup_entry(
     )
     platform.async_register_entity_service(SERVICE_STOP_EFFECT, {}, "async_stop_effect")
     platform.async_register_entity_service(
+        SERVICE_SET_MUSIC_MODE,
+        {
+            vol.Required("mode"): cv.string,
+            vol.Optional("sensitivity"): vol.All(vol.Coerce(int), vol.Range(0, 100)),
+            vol.Optional("auto_color", default=True): cv.boolean,
+            vol.Optional("rgb_color"): COLOR,
+        },
+        "async_set_music_mode",
+    )
+    platform.async_register_entity_service(
         SERVICE_SAVE_SEGMENTS_AS_EFFECT,
         {vol.Required("name"): cv.string},
         "async_save_segments_as_effect",
@@ -174,16 +192,34 @@ class GoveePlusLight(_GoveeBase):
     # ---- effects ----------------------------------------------------------
 
     def _effect_map(self) -> dict[str, tuple[str, Any]]:
-        result: dict[str, tuple[str, Any]] = {}
+        """All effects, grouped by category: label -> (kind, value)."""
+        items: list[tuple[str, str, tuple[str, Any]]] = []
         for scene in self.coordinator.scenes.get(self.dev.device_id, []):
-            prefix = {INST_DIY_SCENE: PREFIX_DIY, INST_SNAPSHOT: PREFIX_SNAPSHOT}.get(
-                scene.instance, ""
-            )
-            result.setdefault(f"{prefix}{scene.name}", ("scene", scene))
+            if scene.instance == INST_DIY_SCENE:
+                category = CAT_DIY
+            elif scene.instance == INST_SNAPSHOT:
+                category = CAT_SNAPSHOT
+            else:
+                category = scene_category(scene.name)
+            items.append((category, scene.name, ("scene", scene)))
+        for name, value in self.dev.music_modes():
+            items.append((CAT_MUSIC, name, ("music", value)))
         store = self.hass.data[DOMAIN]["store"]
         for name, effect in store.effects.items():
-            result[f"{PREFIX_CUSTOM}{name}"] = ("custom", effect)
+            items.append((CAT_CUSTOM, name, ("custom", effect)))
+        # stable sort: category order, then the order given by Govee
+        items.sort(key=lambda item: category_sort_key(item[0]))
+        result: dict[str, tuple[str, Any]] = {}
+        for category, name, value in items:
+            result.setdefault(effect_label(category, name), value)
         return result
+
+    def _effect_categories(self) -> dict[str, list[str]]:
+        categories: dict[str, list[str]] = {}
+        for label in self._effect_map():
+            category, _ = split_label(label)
+            categories.setdefault(category or "", []).append(label)
+        return categories
 
     @property
     def effect_list(self) -> list[str]:
@@ -233,7 +269,15 @@ class GoveePlusLight(_GoveeBase):
             "segment_brightness_supported": self.dev.supports_segment_brightness
             or self.coordinator.lan_ip(self.dev) is not None,
             "effect_running": self.coordinator.effect_running(self.dev),
+            "effect_categories": self._effect_categories(),
             "lan_ip": self.coordinator.lan_ip(self.dev),
+            "lan_source": self.coordinator.lan_source(self.dev),
+            "music_modes": [name for name, _ in self.dev.music_modes()],
+            "cloud_rate_limited_for": round(self.coordinator.api.rate_limited_for),
+            "cloud_requests_remaining": self.coordinator.api.rate_limit_remaining,
+            "capabilities": sorted(
+                {c.get("instance", "") for c in self.dev.capabilities}
+            ),
         }
 
     # ---- commands ---------------------------------------------------------
@@ -270,12 +314,23 @@ class GoveePlusLight(_GoveeBase):
         self.coordinator.async_update_listeners()
 
     async def _async_start_effect(self, name: str) -> None:
-        entry = self._effect_map().get(name)
+        effects = self._effect_map()
+        entry = effects.get(name)
+        if entry is None:
+            # accept the bare name too ("Aurora" instead of "Natura › Aurora")
+            matches = [k for k in effects if split_label(k)[1] == name]
+            if len(matches) == 1:
+                name = matches[0]
+                entry = effects[name]
         if entry is None:
             raise ServiceValidationError(f"Unknown effect '{name}'")
         kind, value = entry
         coord = self.coordinator
-        if kind == "scene":
+        if kind == "music":
+            await coord.async_set_music(self.dev, value)
+            coord.active_effect[self.dev.device_id] = name
+            coord.async_update_listeners()
+        elif kind == "scene":
             await coord.async_stop_effect(self.dev, notify=False)
             scene: SceneOption = value
             await coord.async_activate_scene(self.dev, scene)
@@ -345,15 +400,44 @@ class GoveePlusLight(_GoveeBase):
             except EffectError as err:
                 raise ServiceValidationError(str(err)) from err
             await self.coordinator.async_play_effect(
-                self.dev, definition, f"{PREFIX_CUSTOM}{definition['name']}"
+                self.dev, definition, effect_label(CAT_CUSTOM, definition["name"])
             )
             return
         if not name:
             raise ServiceValidationError("Give 'name' or 'effect'")
-        effects = self._effect_map()
-        if name not in effects and f"{PREFIX_CUSTOM}{name}" in effects:
-            name = f"{PREFIX_CUSTOM}{name}"
         await self._async_start_effect(name)
+
+    async def async_set_music_mode(
+        self,
+        mode: str,
+        sensitivity: int | None = None,
+        auto_color: bool = True,
+        rgb_color: Any = None,
+    ) -> None:
+        """Start a music mode by name, with optional sensitivity and color."""
+        modes = dict(self.dev.music_modes())
+        if not modes:
+            raise ServiceValidationError(
+                f"{self.dev.name} has no music mode in the Govee cloud API"
+            )
+        lookup = {k.lower(): v for k, v in modes.items()}
+        if mode.lower() not in lookup:
+            raise ServiceValidationError(
+                f"Unknown music mode '{mode}', use one of {list(modes)}"
+            )
+        rgb = _to_rgb(rgb_color) if rgb_color is not None else None
+        await self.coordinator.async_set_music(
+            self.dev,
+            lookup[mode.lower()],
+            sensitivity=sensitivity,
+            auto_color=auto_color,
+            rgb=rgb,
+        )
+        label = next(k for k in modes if k.lower() == mode.lower())
+        self.coordinator.active_effect[self.dev.device_id] = effect_label(
+            CAT_MUSIC, label
+        )
+        self.coordinator.async_update_listeners()
 
     async def async_stop_effect(self) -> None:
         """Stop a running custom effect."""

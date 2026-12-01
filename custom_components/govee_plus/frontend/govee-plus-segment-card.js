@@ -30,6 +30,7 @@ const STYLE = `
   .swatches { display:flex; gap:6px; flex-wrap:wrap; }
   .sw { width:26px; height:26px; border-radius:50%; cursor:pointer; border:2px solid var(--divider-color); }
   .err { color: var(--error-color); margin-top:8px; }
+  .warn { color: var(--warning-color, #e69500); margin-top:8px; font-size:.9em; }
 `;
 
 const PRESETS = ["#ff0000", "#ff7f00", "#ffd000", "#00ff00", "#00ffd0", "#0080ff", "#0000ff", "#8000ff", "#ff00c8", "#ffffff"];
@@ -49,7 +50,8 @@ class GoveePlusSegmentCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     const st = hass.states[this._config.entity];
-    const key = st ? JSON.stringify([st.state, st.attributes.segment_colors, st.attributes.effect, st.attributes.effect_list]) : "none";
+    const at = st ? st.attributes : {};
+    const key = st ? JSON.stringify([st.state, at.segment_colors, at.effect, at.effect_list, at.lan_ip, at.cloud_rate_limited_for]) : "none";
     if (key === this._lastKey && this._built) return;
     this._lastKey = key;
     this._render();
@@ -91,6 +93,14 @@ class GoveePlusSegmentCard extends HTMLElement {
     const colors = a.segment_colors || [];
     const name = this._config.name || a.friendly_name || this._config.entity;
     const effects = a.effect_list || [];
+    const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    const SEP = " › ";
+    const short = (e) => (e.includes(SEP) ? e.split(SEP).slice(1).join(SEP) : e);
+    const groups = a.effect_categories || { Effetti: effects };
+    const cats = Object.keys(groups);
+    if (a.effect && a.effect.includes(SEP) && !this._categoryTouched) this._category = a.effect.split(SEP)[0];
+    if (!this._category || !groups[this._category]) this._category = cats[0];
+    const category = this._category;
     const segs = Array.from({ length: n }, (_, i) => {
       const c = colors[i];
       const sel = this._selected.has(i) ? " sel" : "";
@@ -134,10 +144,15 @@ class GoveePlusSegmentCard extends HTMLElement {
           <button class="flat" id="save">Salva come effetto</button>
         </div>` : `<div class="muted">Questo dispositivo non ha segmenti indirizzabili.</div>`}
         <div class="row">
-          <select id="effect"><option value="">— Effetto / scena —</option>${effects
-            .map((e) => `<option ${e === a.effect ? "selected" : ""}>${e.replace(/</g, "&lt;")}</option>`).join("")}</select>
+          <select id="category">${cats.map((c) => `<option value="${esc(c)}" ${c === category ? "selected" : ""}>${esc(c)} (${groups[c].length})</option>`).join("")}</select>
+        </div>
+        <div class="row">
+          <select id="effect"><option value="">— Effetto —</option>${(groups[category] || [])
+            .map((e) => `<option value="${esc(e)}" ${e === a.effect ? "selected" : ""}>${esc(short(e))}</option>`).join("")}</select>
           <button class="flat" id="stop">Stop</button>
         </div>
+        ${a.cloud_rate_limited_for > 0 ? `<div class="warn">Il cloud Govee sta rifiutando le richieste: riprova tra ${a.cloud_rate_limited_for} s.</div>` : ""}
+        ${!a.lan_ip ? `<div class="warn">Controllo LAN non attivo: gli effetti animati non sono disponibili e i comandi passano dal cloud (lento, con limiti).</div>` : ""}
         ${this._error ? `<div class="err">${this._error}</div>` : ""}
       </ha-card>`;
     this._built = true;
@@ -149,9 +164,10 @@ class GoveePlusSegmentCard extends HTMLElement {
     $("power").onclick = () =>
       this._hass.callService("light", this._stateObj().state === "on" ? "turn_off" : "turn_on", { entity_id: this._config.entity });
     $("effect").onchange = (e) => {
-      if (e.target.value) this._hass.callService("light", "turn_on", { entity_id: this._config.entity, effect: e.target.value });
+      if (e.target.value) this._call("play_effect", { name: e.target.value });
     };
     $("stop").onclick = () => this._call("stop_effect", {});
+    $("category").onchange = (e) => { this._category = e.target.value; this._categoryTouched = true; this._render(true); };
     if (!n) return;
 
     const strip = $("strip");

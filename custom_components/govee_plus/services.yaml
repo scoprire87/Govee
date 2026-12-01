@@ -161,3 +161,31 @@ delete_effect:
 list_effects:
 
 refresh_scenes:
+
+set_music_mode:
+  target:
+    entity:
+      integration: govee_plus
+      domain: light
+  fields:
+    mode:
+      required: true
+      example: Energic
+      selector:
+        text:
+    sensitivity:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    auto_color:
+      required: false
+      default: true
+      selector:
+        boolean:
+    rgb_color:
+      required: false
+      selector:
+        color_rgb:

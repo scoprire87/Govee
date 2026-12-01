@@ -17,6 +17,13 @@ DEVICE = {
          "parameters": {"fields": [
              {"fieldName": "segment", "elementRange": {"min": 0, "max": 14}},
              {"fieldName": "rgb"}]}},
+        {"type": "devices.capabilities.music_setting", "instance": "musicMode",
+         "parameters": {"dataType": "STRUCT", "fields": [
+             {"fieldName": "musicMode", "dataType": "ENUM",
+              "options": [{"name": "Energic", "value": 5}, {"name": "Rhythm", "value": 3}]},
+             {"fieldName": "sensitivity", "range": {"min": 0, "max": 100}},
+             {"fieldName": "autoColor", "options": [{"name": "on", "value": 1}, {"name": "off", "value": 0}]},
+             {"fieldName": "rgb"}]}},
         {"type": "devices.capabilities.dynamic_scene", "instance": "snapshot",
          "parameters": {"options": [{"name": "Sera", "value": 123}]}},
     ],
@@ -32,6 +39,8 @@ def test_device_parsing():
     assert dev.cap_type("colorRgb") == "devices.capabilities.color_setting"
     assert [s.name for s in dev.static_scenes()] == ["Sera"]
     assert len(dev.state.segment_colors) == 15
+    assert dev.music_modes() == [("Energic", 5), ("Rhythm", 3)]
+    assert dev.supports_music and dev.music_has_auto_color and dev.music_has_rgb
 
 
 def test_apply_state():

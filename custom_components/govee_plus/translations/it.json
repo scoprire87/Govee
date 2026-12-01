@@ -31,19 +31,18 @@
         "title": "Opzioni Govee Plus",
         "data": {
           "poll_interval": "Intervallo di aggiornamento stato",
-          "lan_enabled": "Usa l'API LAN (più veloce, animazioni fluide)",
-          "segment_protocol": "Formato pacchetti segmenti via LAN",
-          "cloud_effect_interval": "Intervallo minimo tra i fotogrammi delle animazioni via cloud"
+          "lan_enabled": "Usa l'API LAN (consigliato)",
+          "segment_protocol": "Formato pacchetti segmenti via LAN"
         },
         "data_description": {
           "poll_interval": "Il cloud Govee consente 10000 richieste al giorno per account.",
-          "lan_enabled": "Attiva prima 'Controllo LAN' per ogni dispositivo nell'app Govee Home.",
+          "lan_enabled": "Colori, segmenti ed effetti personalizzati passano dalla rete locale: istantanei e senza limiti del cloud. L'IP viene preso in automatico dall'integrazione 'Govee light local'; attiva 'Controllo LAN' nell'app Govee Home.",
           "segment_protocol": "Cambialo solo se i colori dei segmenti non funzionano via LAN."
         }
       },
       "lan": {
         "title": "Indirizzi IP LAN",
-        "description": "Indirizzo IP di ogni luce (vuoto = usa il cloud). Assegna un IP fisso dal router."
+        "description": "Lascia vuoto per usare l'IP trovato in automatico ({auto}). Compilalo solo per forzare un IP diverso."
       }
     },
     "error": {
@@ -82,6 +81,11 @@
     "light": {
       "segment": {
         "name": "Segmento {index}"
+      }
+    },
+    "number": {
+      "music_sensitivity": {
+        "name": "Sensibilità musica"
       }
     }
   },
@@ -208,6 +212,36 @@
       "name": "Aggiorna scene",
       "description": "Ricarica scene dell'app, scene DIY e snapshot dal cloud Govee.",
       "fields": {}
+    },
+    "set_music_mode": {
+      "name": "Imposta modalità musica",
+      "description": "Fa reagire la luce al suono usando il microfono del dispositivo.",
+      "fields": {
+        "mode": {
+          "name": "Modalità",
+          "description": "Nome della modalità, es. Energic, Rhythm, Spectrum, Rolling (vedi l'attributo 'music_modes')."
+        },
+        "sensitivity": {
+          "name": "Sensibilità",
+          "description": "Sensibilità del microfono (0-100)."
+        },
+        "auto_color": {
+          "name": "Colori automatici",
+          "description": "Lascia scegliere i colori alla luce."
+        },
+        "rgb_color": {
+          "name": "Colore",
+          "description": "Colore fisso quando i colori automatici sono spenti."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "rate_limited": {
+      "message": "{name}: il cloud Govee sta rifiutando le richieste (limite raggiunto). Riprova tra {seconds} s. Con il controllo LAN il problema non si presenta."
+    },
+    "lan_required": {
+      "message": "{name}: gli effetti animati richiedono il controllo LAN. Attiva 'Controllo LAN' nell'app Govee Home e l'opzione LAN di Govee Plus."
     }
   }
 }

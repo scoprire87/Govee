@@ -8,6 +8,7 @@ from typing import Any
 from .const import (
     CAP_COLOR,
     CAP_DYNAMIC_SCENE,
+    CAP_MUSIC,
     CAP_ON_OFF,
     CAP_RANGE,
     CAP_SEGMENT,
@@ -16,6 +17,7 @@ from .const import (
     INST_COLOR_TEMP,
     INST_DIY_SCENE,
     INST_LIGHT_SCENE,
+    INST_MUSIC,
     INST_ONLINE,
     INST_POWER,
     INST_SEGMENT_BRIGHTNESS,
@@ -115,6 +117,7 @@ class GoveeDevice:
             INST_LIGHT_SCENE: CAP_DYNAMIC_SCENE,
             INST_DIY_SCENE: CAP_DYNAMIC_SCENE,
             INST_SNAPSHOT: CAP_DYNAMIC_SCENE,
+            INST_MUSIC: CAP_MUSIC,
         }.get(instance, "")
 
     @property
@@ -163,6 +166,40 @@ class GoveeDevice:
     def color_temp_range(self) -> tuple[int, int]:
         """Color temperature range in Kelvin."""
         return self._range(INST_COLOR_TEMP, (2000, 9000))
+
+    def _music_field(self, name: str) -> dict[str, Any] | None:
+        cap = self.capability(INST_MUSIC)
+        for fld in ((cap or {}).get("parameters") or {}).get("fields") or []:
+            if fld.get("fieldName") == name:
+                return fld
+        return None
+
+    @property
+    def supports_music(self) -> bool:
+        """Return True if the device has a cloud music mode."""
+        return bool(self.music_modes())
+
+    def music_modes(self) -> list[tuple[str, int]]:
+        """Music modes as (name, value), e.g. ("Energic", 5)."""
+        fld = self._music_field("musicMode") or {}
+        return [
+            (str(opt["name"]), opt["value"])
+            for opt in fld.get("options") or []
+            if "name" in opt and "value" in opt
+        ]
+
+    @property
+    def music_sensitivity_range(self) -> tuple[int, int]:
+        rng = (self._music_field("sensitivity") or {}).get("range") or {}
+        return int(rng.get("min", 0)), int(rng.get("max", 100))
+
+    @property
+    def music_has_auto_color(self) -> bool:
+        return self._music_field("autoColor") is not None
+
+    @property
+    def music_has_rgb(self) -> bool:
+        return self._music_field("rgb") is not None
 
     def static_scenes(self) -> list[SceneOption]:
         """Scenes embedded in the device description (usually snapshots)."""

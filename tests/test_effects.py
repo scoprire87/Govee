@@ -84,3 +84,14 @@ def test_group_and_diff():
 
 def test_effect_payload_filters_keys():
     assert effects.effect_payload({"name": "a", "entity_id": "x"}) == {"name": "a"}
+
+
+def test_reduce_groups_limits_cloud_requests():
+    grad = effects.gradient([(255, 0, 0), (0, 0, 255)], 30)
+    reduced = effects.reduce_groups(grad, 5)
+    assert len(effects.group_by_color(reduced)) <= 5
+    assert len(reduced) == 30
+    few = [(1, 1, 1), (2, 2, 2)] * 15
+    assert effects.reduce_groups(few, 5) == few
+    with_none = [None] * 10 + [(9, 9, 9)] * 5
+    assert effects.reduce_groups(with_none, 5) == with_none

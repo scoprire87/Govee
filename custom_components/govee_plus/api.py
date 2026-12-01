@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any
 import uuid
 
 import aiohttp
 
-from .const import API_BASE
+from .const import API_BASE, DEFAULT_RATE_LIMIT_BACKOFF
 from .models import GoveeDevice, SceneOption, parse_scene_options
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +29,30 @@ class GoveeAuthError(GoveeApiError):
 class GoveeRateLimitError(GoveeApiError):
     """Too many requests."""
 
+    def __init__(self, retry_after: float) -> None:
+        self.retry_after = max(1, round(retry_after))
+        super().__init__(
+            "Govee cloud rate limit reached: retry in "
+            f"{self.retry_after} s (configure LAN control to avoid the cloud limits)"
+        )
+
+
+def _retry_after(headers: Any) -> float:
+    """Seconds to wait from the response headers (default backoff)."""
+    for name in ("Retry-After", "X-RateLimit-Reset", "API-RateLimit-Reset"):
+        value = headers.get(name) if headers else None
+        if not value:
+            continue
+        try:
+            number = float(value)
+        except ValueError:
+            continue
+        if number > 1e9:  # epoch timestamp (seconds or ms)
+            number = (number / 1000 if number > 1e12 else number) - time.time()
+        if number > 0:
+            return min(number, 3600)
+    return DEFAULT_RATE_LIMIT_BACKOFF
+
 
 class GoveeCloudApi:
     """Minimal async client for https://openapi.api.govee.com."""
@@ -37,7 +62,19 @@ class GoveeCloudApi:
         self._api_key = api_key
         # The API dislikes bursts: serialize requests and keep a small gap.
         self._lock = asyncio.Lock()
-        self._min_gap = 0.12
+        self._min_gap = 0.25
+        self.blocked_until = 0.0
+        self.rate_limit_remaining: int | None = None
+
+    @property
+    def rate_limited_for(self) -> float:
+        """Seconds left before the cloud accepts requests again (0 = ok)."""
+        return max(0.0, self.blocked_until - time.monotonic())
+
+    def _block(self, seconds: float) -> GoveeRateLimitError:
+        self.blocked_until = time.monotonic() + seconds
+        _LOGGER.warning("Govee cloud rate limit reached, pausing for %.0f s", seconds)
+        return GoveeRateLimitError(seconds)
 
     async def _request(
         self, method: str, path: str, payload: dict[str, Any] | None = None
@@ -46,6 +83,8 @@ class GoveeCloudApi:
         body = None
         if payload is not None:
             body = {"requestId": str(uuid.uuid4()), "payload": payload}
+        if self.rate_limited_for > 0:
+            raise GoveeRateLimitError(self.rate_limited_for)
         async with self._lock:
             try:
                 async with self._session.request(
@@ -53,8 +92,12 @@ class GoveeCloudApi:
                 ) as resp:
                     if resp.status == 401:
                         raise GoveeAuthError("Invalid Govee API key")
+                    for name in ("X-RateLimit-Remaining", "API-RateLimit-Remaining"):
+                        if (value := resp.headers.get(name)) and value.isdigit():
+                            self.rate_limit_remaining = int(value)
+                            break
                     if resp.status == 429:
-                        raise GoveeRateLimitError("Govee API rate limit reached")
+                        raise self._block(_retry_after(resp.headers))
                     try:
                         data = await resp.json(content_type=None)
                     except (aiohttp.ContentTypeError, ValueError) as err:
@@ -70,7 +113,7 @@ class GoveeCloudApi:
         if code == 401:
             raise GoveeAuthError("Invalid Govee API key")
         if code == 429:
-            raise GoveeRateLimitError("Govee API rate limit reached")
+            raise self._block(DEFAULT_RATE_LIMIT_BACKOFF)
         if code != 200:
             msg = data.get("msg") or data.get("message") if isinstance(data, dict) else data
             raise GoveeApiError(f"Govee API error {code} on {path}: {msg}")
